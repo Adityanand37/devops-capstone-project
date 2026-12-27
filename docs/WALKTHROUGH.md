@@ -2,6 +2,53 @@
 
 This guide explains how this entire **Account Management Microservice** was built, tested, secured, containerized, and deployed from scratch—written so anyone with zero prior DevOps experience can follow along and reproduce every step.
 
+## End-to-End Architecture Diagram (How Everything Connects)
+
+GitHub renders this diagram automatically to show how your code travels from your laptop all the way to a live cloud server:
+
+```mermaid
+flowchart TD
+    subgraph Dev["1. Local Development & TDD"]
+        A[Developer Writes Code & Tests] -->|flake8 & nosetests| B[Git Feature Branch]
+    end
+
+    subgraph CI["2. Continuous Integration (GitHub)"]
+        B -->|Pull Request to main| C[GitHub Actions CI]
+        C -->|Runs flake8 + nosetests + Postgres| D{Checks Pass?}
+        D -->|No| A
+        D -->|Yes| E[Merge into main Branch]
+    end
+
+    subgraph CD["3. Continuous Delivery (OpenShift + Tekton)"]
+        E -->|tkn pipeline start| F[Tekton CD Pipeline]
+        F --> G[1. git-clone: Fetch main]
+        G --> H[2. lint: flake8 check]
+        H --> I[3. tests: nosetests + Postgres]
+        I --> J[4. build: Buildah creates Docker Image]
+        J --> K[5. deploy: Update OpenShift Deployment]
+    end
+
+    subgraph Prod["4. Live Production Cluster (OpenShift)"]
+        K --> L[Kubernetes Service / Route]
+        L --> M[Flask Gunicorn Pod + Talisman/CORS]
+        M <--> N[(PostgreSQL Database)]
+    end
+```
+
+---
+
+## The "Big Picture" Mental Model (Explain It in an Interview)
+
+If someone asks you *"Walk me through your DevOps Capstone project,"* here is the exact story of what you built and **why** each piece exists:
+
+1. **The App (`service/`):** You built a **REST API** (a web service that speaks JSON over HTTP) using Python and Flask. Instead of hardcoding data in memory, it uses **SQLAlchemy** to save customer accounts permanently in a **PostgreSQL** database.
+2. **Quality & TDD (`tests/`):** Instead of manually clicking around in a browser every time you changed code, you wrote **25 automated unit tests** (`nosetests`) and a style checker (`flake8`). Whenever you run one command, it proves all 5 CRUD operations (`Create`, `Read`, `Update`, `Delete`, `List`) still work.
+3. **Security (`Flask-Talisman` & `Flask-CORS`):** Raw web APIs are vulnerable to browser attacks. You wrapped the app in Talisman (which automatically attaches security headers like `X-Frame-Options` and `Content-Security-Policy`) and CORS (which controls which external websites are allowed to call your API).
+4. **CI — Continuous Integration (`.github/workflows/ci-build.yaml`):** You automated your testing on GitHub. Every time you open a Pull Request, GitHub spins up a temporary cloud computer, attaches a fresh PostgreSQL database, and runs `flake8` and `nosetests` so broken code can never be merged into `main`.
+5. **Containers (`Dockerfile`):** "It works on my machine" is a classic software problem. By writing a `Dockerfile`, you froze your exact Python version, libraries, and Gunicorn production web server into a single portable **container image**.
+6. **Orchestration (`deploy/`):** A single Docker container dies if the server crashes. You wrote **Kubernetes/OpenShift YAML files** (`deployment.yaml` and `service.yaml`) that tell the cloud cluster: *"Keep my `accounts` container running, restart it if it crashes, and give it a stable network address."*
+7. **CD — Continuous Delivery (`tekton/`):** Instead of manually building Docker images and running `kubectl apply` every time you update your app, you built a **Tekton pipeline** inside OpenShift. With one trigger, Tekton clones your GitHub repo, verifies lint and tests, builds the container image (`buildah`), swaps the new image tag into `deployment.yaml`, and rolls out the update with zero guesswork.
+
 ---
 
 ## Phase 1: Agile Planning & Backlog Setup (GitHub Projects)
