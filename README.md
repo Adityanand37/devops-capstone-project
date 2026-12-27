@@ -1,4 +1,5 @@
 ## devops-capstone-project
+![Build Status](https://github.com/Adityanand37/devops-capstone-project/actions/workflows/ci-build.yaml/badge.svg)
 
 DevOps Capstone Project for the Coursera. 
 
